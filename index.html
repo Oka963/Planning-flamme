@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Planning Souffle de la Flamme</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&display=swap" rel="stylesheet"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Cinzel', serif;
+  background: linear-gradient(160deg, #0a0005 0%, #1a0010 30%, #0d000a 60%, #1a0505 100%);
+  min-height: 100vh;
+  color: #e8c060;
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 20%, rgba(180,20,20,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 60% at 80% 80%, rgba(255,100,0,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 30% 30% at 50% 50%, rgba(80,0,0,0.15) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.particles { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+.ember { position: absolute; border-radius: 50%; animation: floatUp linear infinite; opacity: 0; }
+
+@keyframes floatUp {
+  0%   { transform: translateY(0) scale(1); opacity: 0; }
+  10%  { opacity: 0.8; }
+  90%  { opacity: 0.4; }
+  100% { transform: translateY(-140px) scale(0.2); opacity: 0; }
+}
+
+/* STATUS BAR */
+.status-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 6px 16px;
+  background: rgba(10,0,5,0.92);
+  border-bottom: 1px solid rgba(200,60,30,0.2);
+  font-size: 10px; letter-spacing: 1.5px; color: rgba(200,120,80,0.7); text-transform: uppercase;
+}
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #22c55e; box-shadow: 0 0 6px #22c55e;
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.status-dot.syncing { background:#f59e0b; box-shadow:0 0 6px #f59e0b; }
+.status-dot.offline { background:#ef4444; box-shadow:0 0 6px #ef4444; animation:none; }
+.last-update { color: rgba(200,120,80,0.45); font-size: 9px; }
+
+/* WRAPPER */
+.ds-wrapper { position: relative; z-index: 2; padding-top: 36px; }
+
+/* HEADER */
+.header { text-align: center; padding: 1.8rem 1rem 1rem; }
+.flame-divider { display:flex; align-items:center; justify-content:center; gap:12px; margin:0.4rem 0; }
+.flame-line { flex:1; max-width:220px; height:1px; background:linear-gradient(90deg,transparent,#c0392b,#e74c3c,transparent); }
+.flame-icon { font-size:20px; animation:flicker 2s ease-in-out infinite; }
+@keyframes flicker { 0%,100%{transform:scale(1) rotate(-3deg)} 50%{transform:scale(1.1) rotate(3deg)} }
+.title-main { font-size:clamp(16px,4vw,24px); font-weight:900; letter-spacing:3px; color:#e8c060; text-shadow:0 0 20px rgba(255,160,0,.6),0 0 40px rgba(200,60,0,.4); text-transform:uppercase; }
+.title-sub { font-size:11px; color:#c0392b; letter-spacing:6px; text-transform:uppercase; margin-top:4px; }
+
+/* WEEK NAV */
+.week-nav { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; margin:0.8rem 1rem 0; }
+.week-btn {
+  padding:7px 18px;
+  background:rgba(100,10,10,0.4); border:1px solid rgba(200,60,30,0.4);
+  color:#e8c060; font-family:'Cinzel',serif; font-size:10px; letter-spacing:2px;
+  cursor:pointer; transition:all .25s; text-transform:uppercase;
+}
+.week-btn:hover,.week-btn.active { background:rgba(200,60,30,0.3); border-color:#e74c3c; box-shadow:0 0 14px rgba(200,50,0,.4); color:#fff; }
+.week-btn.active { background:rgba(200,60,30,0.4); }
+.manage-btn {
+  padding:7px 14px;
+  background:rgba(40,10,60,0.5); border:1px solid rgba(150,80,255,0.35);
+  color:rgba(200,160,255,0.8); font-family:'Cinzel',serif; font-size:9px; letter-spacing:2px;
+  cursor:pointer; transition:all .25s; text-transform:uppercase;
+}
+.manage-btn:hover { background:rgba(80,20,120,0.4); border-color:rgba(150,80,255,0.7); color:#d8a0ff; }
+.week-label { text-align:center; font-size:10px; color:rgba(200,100,50,0.7); letter-spacing:3px; text-transform:uppercase; padding:0.3rem 0 0.5rem; }
+
+/* SCHEDULE */
+.schedule-container { padding:0.5rem 0.5rem 2rem; overflow-x:auto; }
+.schedule-grid { min-width:560px; width:100%; }
+.grid-header { display:grid; grid-template-columns:64px repeat(7,1fr); gap:2px; margin-bottom:2px; }
+.day-header { text-align:center; padding:8px 3px 6px; background:rgba(100,10,10,0.5); border:1px solid rgba(200,60,30,0.25); border-bottom:2px solid #c0392b; }
+.day-name { font-size:9px; font-weight:700; letter-spacing:1px; color:#e8c060; text-transform:uppercase; display:block; }
+.day-date { font-size:9px; color:rgba(200,120,80,0.7); display:block; margin-top:2px; cursor:pointer; transition:color .2s; }
+.day-date:hover { color:#e8c060; text-decoration:underline; }
+.time-col-header { background:transparent; border:none; }
+.grid-body { display:flex; flex-direction:column; gap:2px; }
+.time-row { display:grid; grid-template-columns:64px repeat(7,1fr); gap:2px; min-height:26px; }
+.time-label { display:flex; align-items:center; justify-content:flex-end; padding-right:8px; font-size:9px; color:rgba(200,120,80,0.55); }
+.time-cell { background:rgba(20,0,10,0.5); border:0.5px solid rgba(100,20,20,0.3); min-height:26px; cursor:pointer; transition:background .2s; position:relative; overflow:hidden; }
+.time-cell:hover { background:rgba(100,20,20,0.4); border-color:rgba(200,60,30,0.5); }
+.time-cell.has-event { background:transparent; cursor:default; }
+.time-cell.has-event:hover { background:transparent; }
+.add-btn { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:13px; color:rgba(200,100,50,0); transition:color .2s; }
+.time-cell:not(.has-event):hover .add-btn { color:rgba(200,100,50,0.5); }
+.event-block { position:absolute; inset:1px; display:flex; align-items:center; justify-content:center; font-size:7.5px; font-weight:700; letter-spacing:0.4px; text-align:center; padding:2px 3px; line-height:1.2; cursor:pointer; transition:filter .2s; }
+.event-block:hover { filter:brightness(1.3); }
+.event-mission   { background:linear-gradient(135deg,rgba(180,20,20,.85),rgba(120,10,10,.95)); border:1px solid rgba(255,80,30,.65); color:#ffcc80; text-shadow:0 0 8px rgba(255,100,0,.8); }
+.event-reunion   { background:linear-gradient(135deg,rgba(60,20,120,.85),rgba(40,10,80,.95)); border:1px solid rgba(150,80,255,.65); color:#c9a0ff; text-shadow:0 0 8px rgba(150,80,255,.8); }
+.event-ceremonie { background:linear-gradient(135deg,rgba(20,80,60,.85),rgba(10,50,40,.95)); border:1px solid rgba(30,200,130,.65); color:#7dffc0; text-shadow:0 0 8px rgba(30,200,130,.6); }
+.event-hg        { background:linear-gradient(135deg,rgba(200,120,0,.75),rgba(140,80,0,.95)); border:1px solid rgba(255,200,0,.55); color:#ffe680; text-shadow:0 0 8px rgba(255,180,0,.7); }
+.event-custom    { background:linear-gradient(135deg,rgba(20,60,120,.85),rgba(10,40,80,.95)); border:1px solid rgba(80,160,255,.65); color:#a0d8ff; text-shadow:0 0 8px rgba(80,160,255,.7); }
+
+/* LEGEND */
+.legend { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; padding:0.5rem 1rem 0.25rem; }
+.legend-item { display:flex; align-items:center; gap:6px; font-size:9px; letter-spacing:1px; color:rgba(220,180,120,0.8); text-transform:uppercase; }
+.legend-dot { width:10px; height:10px; border-radius:2px; }
+.sword-decoration { text-align:center; padding:0.3rem; font-size:16px; color:rgba(200,100,30,0.45); }
+.collab-info { text-align:center; padding:0 1rem 1rem; font-size:9px; color:rgba(180,100,60,0.5); letter-spacing:1.5px; text-transform:uppercase; }
+
+/* MODALS */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); z-index:300; align-items:center; justify-content:center; padding:1rem; }
+.modal-overlay.open { display:flex; }
+.modal-box { background:linear-gradient(160deg,#1a0010,#0d000a); border:1px solid rgba(200,60,30,0.5); padding:1.5rem; width:100%; max-width:360px; box-shadow:0 0 50px rgba(200,50,0,.3); font-family:'Cinzel',serif; animation:modalIn .2s ease-out; }
+.modal-box.purple-theme { border-color:rgba(150,80,255,0.5); box-shadow:0 0 50px rgba(100,30,200,.3); }
+@keyframes modalIn { from{transform:scale(.92);opacity:0} to{transform:scale(1);opacity:1} }
+.modal-title { font-size:13px; color:#e8c060; letter-spacing:2px; margin-bottom:1rem; text-align:center; }
+.modal-time-info { font-size:10px; color:rgba(200,100,50,0.75); text-align:center; margin-bottom:1rem; letter-spacing:1px; }
+.modal-input,.modal-select { width:100%; background:rgba(20,0,10,0.85); border:1px solid rgba(200,60,30,0.4); color:#e8c060; font-family:'Cinzel',serif; font-size:12px; padding:8px 12px; margin-bottom:10px; outline:none; transition:border-color .2s; }
+.modal-input:focus,.modal-select:focus { border-color:#e74c3c; }
+.modal-select option { background:#1a0010; }
+.modal-actions { display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; }
+.modal-btn { flex:1; min-width:80px; padding:8px; font-family:'Cinzel',serif; font-size:10px; letter-spacing:2px; cursor:pointer; border:1px solid; text-transform:uppercase; transition:all .2s; }
+.btn-confirm { background:rgba(180,20,20,0.4); border-color:#e74c3c; color:#ffcc80; }
+.btn-confirm:hover { background:rgba(180,20,20,0.7); }
+.btn-delete  { background:rgba(40,0,0,0.5); border-color:rgba(255,60,60,0.5); color:#ff9090; }
+.btn-delete:hover { background:rgba(120,0,0,0.5); }
+.btn-cancel  { background:rgba(20,0,10,0.4); border-color:rgba(200,60,30,0.3); color:rgba(200,120,80,0.7); }
+.btn-cancel:hover { background:rgba(60,0,0,0.4); }
+.btn-purple  { background:rgba(60,20,120,0.4); border-color:rgba(150,80,255,0.5); color:#c9a0ff; }
+.btn-purple:hover { background:rgba(80,30,160,0.5); }
+
+/* TYPE PICKER — boutons visuels */
+.type-picker { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.type-chip {
+  flex:1; min-width:calc(50% - 3px); padding:7px 6px;
+  font-family:'Cinzel',serif; font-size:9px; letter-spacing:1px;
+  cursor:pointer; border:1px solid rgba(200,60,30,0.3);
+  background:rgba(20,0,10,0.6); color:rgba(220,180,120,0.7);
+  text-align:center; transition:all .2s; text-transform:uppercase;
+}
+.type-chip:hover { border-color:rgba(200,60,30,0.7); color:#e8c060; }
+.type-chip.selected { border-width:2px; }
+.type-chip[data-type="mission"].selected  { border-color:rgba(255,80,30,0.9); background:rgba(180,20,20,0.35); color:#ffcc80; }
+.type-chip[data-type="hg"].selected       { border-color:rgba(255,200,0,0.9);  background:rgba(200,120,0,0.3);  color:#ffe680; }
+.type-chip[data-type="reunion"].selected  { border-color:rgba(150,80,255,0.9); background:rgba(60,20,120,0.35); color:#c9a0ff; }
+.type-chip[data-type="ceremonie"].selected{ border-color:rgba(30,200,130,0.9); background:rgba(20,80,60,0.35);  color:#7dffc0; }
+.type-chip[data-type="custom"].selected   { border-color:rgba(80,160,255,0.9); background:rgba(20,60,120,0.35); color:#a0d8ff; }
+
+.mini-label { font-size:9px; color:rgba(200,120,80,0.6); letter-spacing:1px; margin-bottom:4px; display:block; }
+
+/* WEEK MANAGER */
+.week-list { display:flex; flex-direction:column; gap:8px; margin-bottom:1rem; max-height:220px; overflow-y:auto; }
+.week-item { display:flex; align-items:center; gap:8px; padding:8px 10px; background:rgba(30,5,20,0.6); border:1px solid rgba(200,60,30,0.2); }
+.week-item-label { flex:1; font-size:10px; color:#e8c060; letter-spacing:1px; cursor:pointer; }
+.week-item-label:hover { color:#fff; }
+.week-item-del { font-size:14px; color:rgba(255,80,80,0.6); cursor:pointer; padding:0 4px; transition:color .2s; }
+.week-item-del:hover { color:#ff5555; }
+
+/* AUTO-WEEK FORM */
+.auto-week-form { border-top:1px solid rgba(150,80,255,0.2); padding-top:1rem; margin-top:0.5rem; }
+.autoweek-row { display:flex; gap:8px; align-items:flex-end; margin-bottom:10px; }
+.autoweek-row .modal-input { margin-bottom:0; }
+.week-preview { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:10px; }
+.week-preview-day {
+  flex:1; min-width:calc(14% - 3px); text-align:center;
+  padding:5px 2px; background:rgba(30,5,20,0.7); border:1px solid rgba(150,80,255,0.2);
+  font-size:8px; color:rgba(180,140,255,0.7); letter-spacing:0.5px;
+}
+.week-preview-day .pd-name { color:rgba(200,160,255,0.8); font-size:7px; text-transform:uppercase; }
+.week-preview-day .pd-date { color:#c9a0ff; font-size:9px; font-weight:700; margin-top:2px; }
+
+/* DATE INPUT NATIVE */
+input[type="date"].modal-input { color-scheme:dark; }
+
+/* TOAST */
+.toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(60px); background:rgba(20,0,10,0.95); border:1px solid rgba(200,60,30,0.5); color:#e8c060; font-family:'Cinzel',serif; font-size:10px; letter-spacing:1.5px; padding:10px 22px; z-index:400; transition:transform .3s ease; text-transform:uppercase; white-space:nowrap; }
+.toast.show { transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="particles" id="particles"></div>
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div class="status-dot" id="status-dot"></div>
+  <span id="status-text">Synchronisé — Temps réel</span>
+  <span class="last-update" id="last-update"></span>
+</div>
+
+<div class="ds-wrapper">
+  <div class="header">
+    <div class="flame-divider">
+      <div class="flame-line"></div><span class="flame-icon">🔥</span><div class="flame-line"></div>
+    </div>
+    <div class="title-main">Planning du Souffle de la Flamme</div>
+    <div class="title-sub">◆ Corps des Tueurs de Démons ◆</div>
+    <div class="flame-divider" style="margin-top:0.4rem">
+      <div class="flame-line"></div><span class="flame-icon">⚔️</span><div class="flame-line"></div>
+    </div>
+  </div>
+
+  <div class="week-nav" id="week-nav">
+    <button class="manage-btn" onclick="openWeekManager()">⚙ Gérer les semaines</button>
+  </div>
+  <div class="week-label" id="week-label"></div>
+
+  <div class="schedule-container">
+    <div class="schedule-grid" id="schedule-grid"></div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:rgba(180,20,20,.8);border:1px solid rgba(255,80,30,.6)"></div>Mission du soir</div>
+    <div class="legend-item"><div class="legend-dot" style="background:rgba(200,120,0,.7);border:1px solid rgba(255,200,0,.5)"></div>Mission & HG</div>
+    <div class="legend-item"><div class="legend-dot" style="background:rgba(60,20,120,.8);border:1px solid rgba(150,80,255,.6)"></div>Réunion</div>
+    <div class="legend-item"><div class="legend-dot" style="background:rgba(20,80,60,.8);border:1px solid rgba(30,200,130,.6)"></div>Cérémonie & Guerre</div>
+    <div class="legend-item"><div class="legend-dot" style="background:rgba(20,60,120,.8);border:1px solid rgba(80,160,255,.6)"></div>Personnalisé</div>
+  </div>
+
+  <div class="sword-decoration">— ⚔ — 🔥 — ⚔ —</div>
+  <div class="collab-info">🔥 Toutes les modifications sont partagées en temps réel avec tous les membres 🔥</div>
+</div>
+
+<!-- ══ MODAL : ÉVÉNEMENT ══ -->
+<div class="modal-overlay" id="modal-event">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-event-title">◆ Ajouter une Mission ◆</div>
+    <div class="modal-time-info" id="modal-time-info"></div>
+
+    <!-- TYPE : chips visuels -->
+    <span class="mini-label">Type d'événement</span>
+    <div class="type-picker" id="type-picker">
+      <div class="type-chip selected" data-type="mission"   onclick="selectType('mission')">🔴 Mission du Soir</div>
+      <div class="type-chip"          data-type="hg"        onclick="selectType('hg')">🟡 Mission & HG</div>
+      <div class="type-chip"          data-type="reunion"   onclick="selectType('reunion')">🟣 Réunion</div>
+      <div class="type-chip"          data-type="ceremonie" onclick="selectType('ceremonie')">🟢 Cérémonie & Guerre</div>
+      <div class="type-chip"          data-type="custom"    onclick="selectType('custom')">🔵 Personnalisé</div>
+    </div>
+
+    <!-- NOM libre -->
+    <span class="mini-label">Nom (optionnel — laisse vide pour garder le type)</span>
+    <input class="modal-input" id="modal-event-name" placeholder="Ex: Raid boss Enmu, Entraînement Rengoku..."/>
+
+    <div class="modal-actions">
+      <button class="modal-btn btn-confirm" onclick="confirmEvent()">✔ Confirmer</button>
+      <button class="modal-btn btn-delete"  id="btn-delete-event" style="display:none" onclick="deleteEvent()">✕ Supprimer</button>
+      <button class="modal-btn btn-cancel"  onclick="closeModal('modal-event')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL : DATE ══ -->
+<div class="modal-overlay" id="modal-date">
+  <div class="modal-box">
+    <div class="modal-title">◆ Modifier la Date ◆</div>
+    <div class="modal-time-info" id="modal-date-info"></div>
+    <span class="mini-label">Nouvelle date (ex: 28/06)</span>
+    <input class="modal-input" id="modal-date-value" placeholder="JJ/MM" maxlength="5"/>
+    <div class="modal-actions">
+      <button class="modal-btn btn-confirm" onclick="confirmDate()">✔ Confirmer</button>
+      <button class="modal-btn btn-cancel"  onclick="closeModal('modal-date')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL : GESTION SEMAINES ══ -->
+<div class="modal-overlay" id="modal-weeks">
+  <div class="modal-box purple-theme" style="max-width:420px">
+    <div class="modal-title" style="color:#c9a0ff">◆ Gérer les Semaines ◆</div>
+    <div class="week-list" id="week-list"></div>
+
+    <div class="auto-week-form">
+      <span class="mini-label" style="color:rgba(180,140,255,.8);font-size:10px;letter-spacing:1.5px">✨ Ajouter une semaine automatiquement</span>
+
+      <!-- Champ date de début (natif) -->
+      <div class="autoweek-row">
+        <div style="flex:1">
+          <span class="mini-label" style="color:rgba(180,140,255,.7)">Date du lundi</span>
+          <input type="date" class="modal-input" id="auto-start-date" style="border-color:rgba(150,80,255,0.4);margin-bottom:0" onchange="previewAutoWeek()"/>
+        </div>
+      </div>
+
+      <!-- Aperçu des 7 jours -->
+      <span class="mini-label" style="color:rgba(180,140,255,.6)">Aperçu de la semaine</span>
+      <div class="week-preview" id="week-preview">
+        <div class="week-preview-day" style="flex:1;min-width:100%;text-align:center;color:rgba(180,140,255,0.4);font-size:9px;padding:8px">
+          ← Choisis une date pour voir l'aperçu
+        </div>
+      </div>
+
+      <!-- Nom personnalisable -->
+      <span class="mini-label" style="color:rgba(180,140,255,.7)">Nom de la semaine (auto-généré)</span>
+      <input class="modal-input" id="auto-week-label" placeholder="Ex: Semaine du 12 Juillet" style="border-color:rgba(150,80,255,0.35)"/>
+    </div>
+
+    <div class="modal-actions" style="margin-top:0.5rem">
+      <button class="modal-btn btn-purple" onclick="addAutoWeek()">+ Ajouter</button>
+      <button class="modal-btn btn-cancel"  onclick="closeModal('modal-weeks')">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+/* ═══════════════════════════════════════════
+   ⚠️  CONFIGURATION FIREBASE
+   Remplace ces valeurs par celles de ta console Firebase :
+   https://console.firebase.google.com → Paramètres du projet → Tes applications
+═══════════════════════════════════════════ */
+const FIREBASE_CONFIG = {
+  apiKey:            "REMPLACE_PAR_TON_API_KEY",
+  authDomain:        "REMPLACE_PAR_TON_AUTH_DOMAIN",
+  projectId:         "REMPLACE_PAR_TON_PROJECT_ID",
+  storageBucket:     "REMPLACE_PAR_TON_STORAGE_BUCKET",
+  messagingSenderId: "REMPLACE_PAR_TON_SENDER_ID",
+  appId:             "REMPLACE_PAR_TON_APP_ID"
+};
+const DOC_PATH = 'planning/souffle_flamme'; // chemin dans Firestore
+
+/* ═══════════════════════════════════════════
+   CONSTANTES
+═══════════════════════════════════════════ */
+const DAY_NAMES = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const DAY_SHORT = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+const FR_MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+
+const DEFAULT_TIMES = [
+  "10:00","10:30","11:00","11:30","12:00","12:30",
+  "13:00","13:30","14:00","14:30","15:00","15:30",
+  "16:00","16:30","17:00","17:30","18:00","18:30",
+  "19:00","19:30","20:00","20:30","21:00","21:30",
+  "22:00","22:30","23:00","23:30","00:00"
+];
+
+const TYPE_LABELS = {
+  mission:   'Mission du Soir',
+  hg:        'Mission & HG',
+  reunion:   'Réunion',
+  ceremonie: 'Cérémonie & Guerre',
+  custom:    'Personnalisé'
+};
+
+const DEFAULT_STATE = {
+  weeks: [
+    {
+      id: 'w0', label: 'Semaine du 28 Juin',
+      days: [
+        {name:'Lundi',date:'28/06'},{name:'Mardi',date:'29/06'},{name:'Mercredi',date:'30/06'},
+        {name:'Jeudi',date:'01/07'},{name:'Vendredi',date:'02/07'},{name:'Samedi',date:'03/07'},{name:'Dimanche',date:'04/07'}
+      ],
+      events: {
+        "16:00": {"5":{type:"hg",label:"Mission & Entr. HG"},"6":{type:"hg",label:"Mission & Entr. HG"}},
+        "18:30": {"5":{type:"reunion",label:"Réunion"}},
+        "19:00": {"2":{type:"reunion",label:"Réunion"}},
+        "21:00": {"0":{type:"mission",label:"Mission du Soir"},"1":{type:"hg",label:"Mission & Entr. HG"},"2":{type:"ceremonie",label:"Cérémonie & Guerre"},"5":{type:"ceremonie",label:"Cérémonie"}},
+        "22:30": {"5":{type:"hg",label:"Mission & Entr. HG"},"6":{type:"hg",label:"Mission & Entr. HG"}}
+      }
+    },
+    {
+      id: 'w1', label: 'Semaine du 5 Juillet',
+      days: [
+        {name:'Lundi',date:'05/07'},{name:'Mardi',date:'06/07'},{name:'Mercredi',date:'07/07'},
+        {name:'Jeudi',date:'08/07'},{name:'Vendredi',date:'09/07'},{name:'Samedi',date:'10/07'},{name:'Dimanche',date:'11/07'}
+      ],
+      events: {
+        "16:00": {"5":{type:"hg",label:"Mission & Entr. HG"},"6":{type:"hg",label:"Mission & Entr. HG"}},
+        "18:30": {"5":{type:"reunion",label:"Réunion"}},
+        "19:00": {"2":{type:"reunion",label:"Réunion"}},
+        "21:00": {"0":{type:"mission",label:"Mission du Soir"},"1":{type:"hg",label:"Mission & Entr. HG"},"2":{type:"ceremonie",label:"Cérémonie & Guerre"},"5":{type:"ceremonie",label:"Cérémonie"}},
+        "22:30": {"5":{type:"hg",label:"Mission & Entr. HG"},"6":{type:"hg",label:"Mission & Entr. HG"}}
+      }
+    }
+  ],
+  currentWeekId: 'w0',
+  updatedAt: Date.now()
+};
+
+/* ═══════════════════════════════════════════
+   FIREBASE INIT
+═══════════════════════════════════════════ */
+const app = initializeApp(FIREBASE_CONFIG);
+const db  = getFirestore(app);
+const planningRef = doc(db, ...DOC_PATH.split('/'));
+
+/* ═══════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════ */
+let state        = null;
+let selectedType = 'mission';
+let pendingEvent = null;
+let pendingDate  = null;
+let isSyncing    = false;
+let isFirstSnapshot = true; // évite le toast au chargement initial
+
+/* ═══════════════════════════════════════════
+   FIREBASE STORAGE
+═══════════════════════════════════════════ */
+async function loadState() {
+  try {
+    const snap = await getDoc(planningRef);
+    return snap.exists() ? snap.data().state : null;
+  } catch(e) { console.error('loadState:', e); return null; }
+}
+
+async function saveState(s) {
+  setSyncing(true);
+  try {
+    s.updatedAt = Date.now();
+    await setDoc(planningRef, { state: s });
+    updateStatusBar('ok', s.updatedAt);
+  } catch(e) { console.error('saveState:', e); updateStatusBar('error'); }
+  setSyncing(false);
+}
+
+/* ═══════════════════════════════════════════
+   LISTENER TEMPS RÉEL
+   Firestore push les changements dès qu'ils arrivent,
+   tous les membres voient la mise à jour instantanément.
+═══════════════════════════════════════════ */
+function startRealtime() {
+  onSnapshot(planningRef, (snap) => {
+    if (!snap.exists()) return;
+    const remote = snap.data().state;
+    if (!remote) return;
+
+    // 1er snapshot = chargement initial, pas de toast
+    if (isFirstSnapshot) { isFirstSnapshot = false; return; }
+
+    // Si c'est notre propre écriture, Firestore nous la renvoie aussi —
+    // on compare updatedAt pour éviter un double rendu inutile
+    if (state && remote.updatedAt === state.updatedAt) return;
+
+    // Modal ouverte : on mémorise la mise à jour mais on ne re-render pas encore
+    if (isModalOpen()) {
+      state = remote; // màj silencieuse du state
+      return;
+    }
+
+    state = remote;
+    renderAll();
+    updateStatusBar('ok', remote.updatedAt);
+    showToast('🔥 Planning mis à jour par un membre');
+  }, (err) => {
+    console.error('onSnapshot:', err);
+    updateStatusBar('error');
+  });
+}
+
+function isModalOpen() {
+  return ['modal-event','modal-date','modal-weeks'].some(id =>
+    document.getElementById(id).classList.contains('open')
+  );
+}
+
+/* ═══════════════════════════════════════════
+   STATUS
+═══════════════════════════════════════════ */
+function setSyncing(v) {
+  isSyncing = v;
+  const dot = document.getElementById('status-dot');
+  if (v) { dot.className='status-dot syncing'; document.getElementById('status-text').textContent='Synchronisation...'; }
+}
+function updateStatusBar(mode, ts) {
+  const dot=document.getElementById('status-dot'), txt=document.getElementById('status-text'), upd=document.getElementById('last-update');
+  if (mode==='ok') {
+    dot.className='status-dot'; txt.textContent='Synchronisé — Temps réel';
+    if (ts) upd.textContent='· '+new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  } else { dot.className='status-dot offline'; txt.textContent='Erreur de synchronisation'; }
+}
+
+/* ═══════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════ */
+async function init() {
+  updateStatusBar('ok'); // dot vert pendant le chargement
+  let loaded = await loadState();
+  if (!loaded) { state = JSON.parse(JSON.stringify(DEFAULT_STATE)); await saveState(state); }
+  else { state = loaded; }
+  renderAll();
+  startRealtime(); // remplace startPolling()
+  createEmbers();
+}
+
+/* ═══════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════ */
+function renderAll() { renderWeekNav(); renderGrid(); }
+
+function currentWeek() { return state.weeks.find(w => w.id === state.currentWeekId) || state.weeks[0]; }
+
+function renderWeekNav() {
+  const nav = document.getElementById('week-nav');
+  const manageBtn = nav.querySelector('.manage-btn');
+  nav.innerHTML = '';
+  state.weeks.forEach(w => {
+    const btn = document.createElement('button');
+    btn.className = 'week-btn' + (w.id === state.currentWeekId ? ' active' : '');
+    btn.textContent = w.label;
+    btn.onclick = () => switchWeek(w.id);
+    nav.appendChild(btn);
+  });
+  nav.appendChild(manageBtn);
+  document.getElementById('week-label').textContent = `⚔ ${currentWeek().label} ⚔`;
+}
+
+function renderGrid() {
+  const week = currentWeek();
+  const grid = document.getElementById('schedule-grid');
+  let html = '<div class="grid-header"><div class="day-header time-col-header"></div>';
+  for (let d = 0; d < 7; d++) {
+    const day = week.days[d];
+    html += `<div class="day-header">
+      <span class="day-name">${day.name.substring(0,3)}</span>
+      <span class="day-date" onclick="openDateModal('${week.id}',${d})" title="Modifier la date">${day.date} ✎</span>
+    </div>`;
+  }
+  html += '</div><div class="grid-body">';
+  DEFAULT_TIMES.forEach(t => {
+    html += '<div class="time-row">';
+    html += `<div class="time-label">${t}</div>`;
+    for (let d = 0; d < 7; d++) {
+      const ev = (week.events[t] || {})[String(d)];
+      if (ev) {
+        html += `<div class="time-cell has-event">
+          <div class="event-block event-${ev.type}" onclick="openEditModal('${week.id}','${t}',${d})" title="Modifier / Supprimer">
+            ${ev.label}
+          </div>
+        </div>`;
+      } else {
+        html += `<div class="time-cell" onclick="openAddModal('${week.id}','${t}',${d})">
+          <div class="add-btn">+</div>
+        </div>`;
+      }
+    }
+    html += '</div>';
+  });
+  html += '</div>';
+  grid.innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════
+   TYPE PICKER
+═══════════════════════════════════════════ */
+function selectType(type) {
+  selectedType = type;
+  document.querySelectorAll('.type-chip').forEach(c => {
+    c.classList.toggle('selected', c.dataset.type === type);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   EVENT MODALS
+═══════════════════════════════════════════ */
+function openAddModal(weekId, time, dayIdx) {
+  const week = state.weeks.find(w => w.id === weekId);
+  const day  = week.days[dayIdx];
+  pendingEvent = { weekId, time, dayIdx, isEdit: false };
+  document.getElementById('modal-event-title').textContent = '◆ Ajouter un Événement ◆';
+  document.getElementById('modal-time-info').textContent   = `${day.name} ${day.date} — ${time}`;
+  document.getElementById('modal-event-name').value = '';
+  document.getElementById('btn-delete-event').style.display = 'none';
+  selectType('mission');
+  openModal('modal-event');
+  setTimeout(() => document.getElementById('modal-event-name').focus(), 100);
+}
+
+function openEditModal(weekId, time, dayIdx) {
+  const week = state.weeks.find(w => w.id === weekId);
+  const day  = week.days[dayIdx];
+  const ev   = (week.events[time] || {})[String(dayIdx)];
+  if (!ev) return;
+  pendingEvent = { weekId, time, dayIdx, isEdit: true };
+  document.getElementById('modal-event-title').textContent = '◆ Modifier l\'Événement ◆';
+  document.getElementById('modal-time-info').textContent   = `${day.name} ${day.date} — ${time}`;
+  document.getElementById('modal-event-name').value = ev.label === TYPE_LABELS[ev.type] ? '' : ev.label;
+  document.getElementById('btn-delete-event').style.display = 'block';
+  selectType(ev.type || 'mission');
+  openModal('modal-event');
+  setTimeout(() => document.getElementById('modal-event-name').focus(), 100);
+}
+
+async function confirmEvent() {
+  if (!pendingEvent) return;
+  const { weekId, time, dayIdx } = pendingEvent;
+  const name  = document.getElementById('modal-event-name').value.trim();
+  const type  = selectedType;
+  const label = name || TYPE_LABELS[type] || 'Événement';
+  const week  = state.weeks.find(w => w.id === weekId);
+  if (!week.events[time]) week.events[time] = {};
+  week.events[time][String(dayIdx)] = { type, label };
+  closeModal('modal-event');
+  await saveState(state);
+  renderGrid();
+  showToast('✅ Événement enregistré');
+}
+
+async function deleteEvent() {
+  if (!pendingEvent) return;
+  const { weekId, time, dayIdx } = pendingEvent;
+  const week = state.weeks.find(w => w.id === weekId);
+  if (week.events[time]) {
+    delete week.events[time][String(dayIdx)];
+    if (!Object.keys(week.events[time]).length) delete week.events[time];
+  }
+  closeModal('modal-event');
+  await saveState(state);
+  renderGrid();
+  showToast('🗑 Événement supprimé');
+}
+
+/* ═══════════════════════════════════════════
+   DATE MODAL
+═══════════════════════════════════════════ */
+function openDateModal(weekId, dayIdx) {
+  const week = state.weeks.find(w => w.id === weekId);
+  const day  = week.days[dayIdx];
+  pendingDate = { weekId, dayIdx };
+  document.getElementById('modal-date-info').textContent  = `${day.name} — Actuel: ${day.date}`;
+  document.getElementById('modal-date-value').value = day.date;
+  openModal('modal-date');
+  setTimeout(() => document.getElementById('modal-date-value').focus(), 100);
+}
+
+async function confirmDate() {
+  if (!pendingDate) return;
+  const { weekId, dayIdx } = pendingDate;
+  const val = document.getElementById('modal-date-value').value.trim();
+  if (!val) return;
+  const week = state.weeks.find(w => w.id === weekId);
+  week.days[dayIdx].date = val;
+  closeModal('modal-date');
+  await saveState(state);
+  renderGrid();
+  showToast('📅 Date modifiée');
+}
+
+/* ═══════════════════════════════════════════
+   WEEK MANAGER — AUTO
+═══════════════════════════════════════════ */
+async function switchWeek(id) {
+  state.currentWeekId = id;
+  await saveState(state);
+  renderAll();
+}
+
+function openWeekManager() {
+  renderWeekList();
+  // reset form
+  document.getElementById('auto-start-date').value = '';
+  document.getElementById('auto-week-label').value = '';
+  renderWeekPreview(null);
+  openModal('modal-weeks');
+}
+
+function renderWeekList() {
+  const list = document.getElementById('week-list');
+  list.innerHTML = '';
+  state.weeks.forEach((w, i) => {
+    const row = document.createElement('div');
+    row.className = 'week-item';
+    row.innerHTML = `
+      <div class="week-item-label" onclick="switchWeek('${w.id}');closeModal('modal-weeks')">${i+1}. ${w.label}</div>
+      ${state.weeks.length > 1 ? `<span class="week-item-del" onclick="deleteWeek('${w.id}')" title="Supprimer">✕</span>` : ''}
+    `;
+    list.appendChild(row);
+  });
+}
+
+/* Calcule les 7 jours d'une semaine à partir d'une date de lundi (YYYY-MM-DD) */
+function computeWeekDays(isoMonday) {
+  const base = new Date(isoMonday + 'T00:00:00');
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const dd  = String(d.getDate()).padStart(2, '0');
+    const mm  = String(d.getMonth() + 1).padStart(2, '0');
+    days.push({ name: DAY_NAMES[i], short: DAY_SHORT[i], date: `${dd}/${mm}`, jsDate: d });
+  }
+  return days;
+}
+
+function previewAutoWeek() {
+  const val = document.getElementById('auto-start-date').value;
+  if (!val) { renderWeekPreview(null); return; }
+
+  // Vérifie que c'est bien un lundi
+  const d = new Date(val + 'T00:00:00');
+  if (d.getDay() !== 1) {
+    // Recale au lundi de la même semaine
+    const diff = d.getDay() === 0 ? -6 : 1 - d.getDay();
+    d.setDate(d.getDate() + diff);
+    const yy = d.getFullYear(), mm = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0');
+    document.getElementById('auto-start-date').value = `${yy}-${mm}-${dd}`;
+  }
+
+  const days = computeWeekDays(document.getElementById('auto-start-date').value);
+  renderWeekPreview(days);
+
+  // Auto-label
+  const first = days[0].jsDate;
+  const label = `Semaine du ${first.getDate()} ${FR_MONTHS[first.getMonth()]}`;
+  document.getElementById('auto-week-label').value = label;
+}
+
+function renderWeekPreview(days) {
+  const el = document.getElementById('week-preview');
+  if (!days) {
+    el.innerHTML = '<div class="week-preview-day" style="flex:1;min-width:100%;text-align:center;color:rgba(180,140,255,0.4);font-size:9px;padding:8px">← Choisis une date pour voir l\'aperçu</div>';
+    return;
+  }
+  el.innerHTML = days.map(d => `
+    <div class="week-preview-day">
+      <div class="pd-name">${d.short}</div>
+      <div class="pd-date">${d.date}</div>
+    </div>
+  `).join('');
+}
+
+async function addAutoWeek() {
+  const startVal = document.getElementById('auto-start-date').value;
+  if (!startVal) { showToast('⚠ Choisis une date de début'); return; }
+
+  const days  = computeWeekDays(startVal);
+  const label = document.getElementById('auto-week-label').value.trim()
+    || `Semaine du ${days[0].date}`;
+
+  const id = 'w_' + Date.now();
+  state.weeks.push({ id, label, days: days.map(d => ({name:d.name, date:d.date})), events: {} });
+  state.currentWeekId = id;
+  await saveState(state);
+  renderAll();
+  renderWeekList();
+
+  // reset
+  document.getElementById('auto-start-date').value = '';
+  document.getElementById('auto-week-label').value = '';
+  renderWeekPreview(null);
+  showToast('✅ Semaine ajoutée !');
+}
+
+async function deleteWeek(id) {
+  if (state.weeks.length <= 1) { showToast('⚠ Impossible de supprimer la dernière semaine'); return; }
+  state.weeks = state.weeks.filter(w => w.id !== id);
+  if (state.currentWeekId === id) state.currentWeekId = state.weeks[0].id;
+  await saveState(state);
+  renderAll();
+  renderWeekList();
+  showToast('🗑 Semaine supprimée');
+}
+
+/* ═══════════════════════════════════════════
+   MODAL HELPERS
+═══════════════════════════════════════════ */
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); pendingEvent=null; pendingDate=null; }
+
+['modal-event','modal-date','modal-weeks'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e) { if (e.target===this) closeModal(id); });
+});
+
+document.getElementById('modal-event-name').addEventListener('keydown', e => { if (e.key==='Enter') confirmEvent(); });
+document.getElementById('modal-date-value').addEventListener('keydown', e => { if (e.key==='Enter') confirmDate(); });
+
+/* ═══════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════ */
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+/* ═══════════════════════════════════════════
+   EMBERS
+═══════════════════════════════════════════ */
+function createEmbers() {
+  const c = document.getElementById('particles');
+  const cols = ["#ff6030","#ff9020","#ffcc60","#ff3010","#ffaa40"];
+  for (let i = 0; i < 22; i++) {
+    const e = document.createElement('div'); e.className='ember';
+    const sz = Math.random()*4+2;
+    e.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;bottom:${Math.random()*50}%;background:${cols[Math.floor(Math.random()*5)]};animation-duration:${3+Math.random()*5}s;animation-delay:${Math.random()*6}s;`;
+    c.appendChild(e);
+  }
+}
+
+init();
+
+/* ═══════════════════════════════════════════
+   EXPOSITION GLOBALE (requis avec type="module")
+   Les onclick="..." dans le HTML ont besoin que
+   les fonctions soient sur window.
+═══════════════════════════════════════════ */
+Object.assign(window, {
+  switchWeek, openWeekManager, addAutoWeek, deleteWeek, previewAutoWeek,
+  openAddModal, openEditModal, confirmEvent, deleteEvent,
+  openDateModal, confirmDate,
+  selectType,
+  openModal, closeModal,
+  showToast
+});
+</script>
+</body>
+</html>
